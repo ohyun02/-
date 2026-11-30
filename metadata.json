@@ -1,0 +1,6 @@
+{
+  "name": "태국어익히기",
+  "description": "태국 드라마의 설레는 명대사와 감성적인 노래 가사로 배우는 프리미엄 스크랩북 태국어 학습 플랫폼",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

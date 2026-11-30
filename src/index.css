@@ -1,0 +1,133 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #faf8f4;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #f3efe6;
+  --bg-mint: #bce3df;
+  --bg-mint-soft: #e6f4f2;
+  --bg-kraft: #e5dec9;
+  --text-primary: #2f3438;
+  --text-secondary: #586066;
+  --text-muted: #7b848b;
+  --border-hairline: rgba(47, 52, 56, 0.11);
+  --color-primary: #1e7e79;
+  --color-primary-hover: #16625e;
+  --color-accent: #f5d76e;
+  --color-soft-teal: #7cc7c1;
+  --font-ui: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-thai: "Sarabun", "Noto Sans Thai", sans-serif;
+  --font-hand: "Caveat", "Pretendard", cursive;
+  --thai-size: 36px;
+}
+
+.dark {
+  --bg-canvas: #1a1e22;
+  --bg-surface: #23282e;
+  --bg-surface-alt: #2b3138;
+  --bg-mint: #1d4a47;
+  --bg-mint-soft: #1b3634;
+  --bg-kraft: #35322b;
+  --text-primary: #f2f4f5;
+  --text-secondary: #c5ccd1;
+  --text-muted: #939da5;
+  --border-hairline: rgba(242, 244, 245, 0.12);
+  --color-primary: #4fd1c5;
+  --color-primary-hover: #38b2ac;
+  --color-accent: #f5d76e;
+  --color-soft-teal: #319795;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-ui);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+}
+
+.font-thai {
+  font-family: var(--font-thai);
+  line-height: 1.65;
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrapbook Paper Textures */
+.texture-grid {
+  background-image:
+    linear-gradient(to right, rgba(30, 126, 121, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 126, 121, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .texture-grid {
+  background-image:
+    linear-gradient(to right, rgba(79, 209, 197, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 209, 197, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.texture-canvas {
+  background-image:
+    radial-gradient(rgba(47, 52, 56, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(30, 126, 121, 0.03) 1px, transparent 0);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+
+.dark .texture-canvas {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0),
+    radial-gradient(rgba(79, 209, 197, 0.03) 1px, transparent 0);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+
+/* Masking tape visual */
+.washi-tape {
+  background: rgba(229, 222, 201, 0.78);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 1px 2px rgba(47, 52, 56, 0.08);
+  border-left: 1px dashed rgba(47, 52, 56, 0.14);
+  border-right: 1px dashed rgba(47, 52, 56, 0.14);
+}
+
+.dark .washi-tape {
+  background: rgba(229, 222, 201, 0.25);
+  border-left: 1px dashed rgba(255, 255, 255, 0.16);
+  border-right: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+/* Polaroid subtle card elevation */
+.scrapbook-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 4px 18px -6px rgba(47, 52, 56, 0.08);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scrapbook-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px -8px rgba(30, 126, 121, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrapbook-card,
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
