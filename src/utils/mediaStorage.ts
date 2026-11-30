@@ -65,6 +65,19 @@ export async function resolveMediaUrl(
   });
 }
 
+export async function getMediaBlob(mediaUrl: string): Promise<Blob | null> {
+  if (!mediaUrl.startsWith('idb://')) return null;
+  const key = mediaUrl.replace('idb://', '');
+  const db = await openMediaDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.get(key);
+    req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
 let activeUploadedAudio: HTMLMediaElement | null = null;
 let activeRevokeFn: (() => void) | undefined;
 

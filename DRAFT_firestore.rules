@@ -1,0 +1,396 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ohyun9302@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBoundedList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen;
+    }
+
+    // Validation Blueprint: Lesson
+    function isValidLesson(data, lessonId) {
+      let reqKeys = [
+        'id',
+        'title',
+        'category',
+        'sourceWork',
+        'sceneOrSongGroup',
+        'status',
+        'thumbnailUrl',
+        'mediaType',
+        'mediaUrl',
+        'mediaDurationSec',
+        'thaiSentence',
+        'koreanPronunciation',
+        'romanization',
+        'wordSegments',
+        'vocabList',
+        'koreanTranslation',
+        'literalTranslation',
+        'grammarNotes',
+        'tags',
+        'createdAt',
+        'updatedAt',
+        'views',
+        'bookmarksCount',
+        'seo',
+        'authorUid',
+        'serverCreatedAt',
+        'serverUpdatedAt'
+      ];
+      let allowedKeys = [
+        'id',
+        'title',
+        'category',
+        'sourceWork',
+        'sceneOrSongGroup',
+        'subSectionLabel',
+        'status',
+        'thumbnailUrl',
+        'mediaType',
+        'mediaUrl',
+        'mediaDurationSec',
+        'thaiSentence',
+        'koreanPronunciation',
+        'romanization',
+        'wordSegments',
+        'vocabList',
+        'koreanTranslation',
+        'literalTranslation',
+        'grammarNotes',
+        'dialogueLines',
+        'referenceTable',
+        'lyricStanzas',
+        'tags',
+        'createdAt',
+        'updatedAt',
+        'views',
+        'bookmarksCount',
+        'isFeatured',
+        'seo',
+        'authorUid',
+        'serverCreatedAt',
+        'serverUpdatedAt'
+      ];
+
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidId(data.id)
+        && data.id == lessonId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category in ['drama', 'song']
+        && data.sourceWork is string && data.sourceWork.size() <= 200
+        && data.sceneOrSongGroup is string && data.sceneOrSongGroup.size() <= 200
+        && isValidOptionalString(data, 'subSectionLabel', 200)
+        && data.status in ['published', 'draft']
+        && data.thumbnailUrl is string && data.thumbnailUrl.size() <= 800000
+        && data.mediaType in ['tts', 'audio', 'video', 'youtube']
+        && data.mediaUrl is string && data.mediaUrl.size() <= 2000
+        && data.mediaDurationSec is number && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 86400
+        && data.thaiSentence is string && data.thaiSentence.size() <= 2000
+        && data.koreanPronunciation is string && data.koreanPronunciation.size() <= 2000
+        && data.romanization is string && data.romanization.size() <= 2000
+        && isValidBoundedList(data.wordSegments, 100)
+        && (data.wordSegments.size() == 0 || data.wordSegments[0] is map)
+        && isValidBoundedList(data.vocabList, 100)
+        && (data.vocabList.size() == 0 || data.vocabList[0] is map)
+        && data.koreanTranslation is string && data.koreanTranslation.size() <= 2000
+        && data.literalTranslation is string && data.literalTranslation.size() <= 2000
+        && isValidBoundedList(data.grammarNotes, 100)
+        && (data.grammarNotes.size() == 0 || data.grammarNotes[0] is map)
+        && (!('dialogueLines' in data) || (
+          isValidBoundedList(data.dialogueLines, 300) &&
+          (data.dialogueLines.size() == 0 || data.dialogueLines[0] is map)
+        ))
+        && (!('referenceTable' in data) || data.referenceTable is map)
+        && (!('lyricStanzas' in data) || (
+          isValidBoundedList(data.lyricStanzas, 300) &&
+          (data.lyricStanzas.size() == 0 || data.lyricStanzas[0] is map)
+        ))
+        && isValidBoundedList(data.tags, 20)
+        && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && data.views is number && data.views >= 0
+        && data.bookmarksCount is number && data.bookmarksCount >= 0
+        && (!('isFeatured' in data) || data.isFeatured is bool)
+        && data.seo is map
+        && data.seo.keys().hasAll(['metaTitle', 'metaDescription', 'keywords', 'slug', 'ogImage'])
+        && data.seo.keys().hasOnly(['metaTitle', 'metaDescription', 'keywords', 'slug', 'ogImage'])
+        && data.seo.metaTitle is string && data.seo.metaTitle.size() <= 200
+        && data.seo.metaDescription is string && data.seo.metaDescription.size() <= 500
+        && data.seo.keywords is string && data.seo.keywords.size() <= 500
+        && data.seo.slug is string && data.seo.slug.size() <= 200
+        && data.seo.ogImage is string && data.seo.ogImage.size() <= 800000
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SiteSettings
+    function isValidSiteSettings(data) {
+      let allowedKeys = [
+        'brandName',
+        'slogan',
+        'heroTitle',
+        'heroSubtitle',
+        'heroFeaturedLabel',
+        'heroImageUrl',
+        'defaultThumbnailUrl',
+        'footerCopyright',
+        'themePreset',
+        'primaryColor',
+        'accentColor',
+        'backgroundTexture',
+        'fontStyle',
+        'thaiFontSizePx',
+        'globalSeo',
+        'socialLinks',
+        'updatedByUid',
+        'serverUpdatedAt'
+      ];
+      return data.keys().hasAll(allowedKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100
+        && data.slogan is string && data.slogan.size() <= 300
+        && data.heroTitle is string && data.heroTitle.size() <= 300
+        && data.heroSubtitle is string && data.heroSubtitle.size() <= 1000
+        && data.heroFeaturedLabel is string && data.heroFeaturedLabel.size() <= 100
+        && data.heroImageUrl is string && data.heroImageUrl.size() <= 700000
+        && data.defaultThumbnailUrl is string && data.defaultThumbnailUrl.size() <= 700000
+        && data.footerCopyright is string && data.footerCopyright.size() <= 300
+        && data.themePreset in ['mint-scrapbook', 'cream-grid', 'charcoal-night']
+        && data.primaryColor is string && data.primaryColor.size() <= 32
+        && data.accentColor is string && data.accentColor.size() <= 32
+        && data.backgroundTexture in ['grid', 'canvas', 'plain']
+        && data.fontStyle in ['modern', 'editorial']
+        && data.thaiFontSizePx is number && data.thaiFontSizePx >= 18 && data.thaiFontSizePx <= 64
+        && data.globalSeo is map
+        && data.globalSeo.keys().hasAll([
+          'siteName',
+          'defaultMetaTitle',
+          'defaultMetaDescription',
+          'defaultKeywords',
+          'defaultOgImage'
+        ])
+        && data.globalSeo.keys().hasOnly([
+          'siteName',
+          'defaultMetaTitle',
+          'defaultMetaDescription',
+          'defaultKeywords',
+          'defaultOgImage'
+        ])
+        && data.globalSeo.siteName is string && data.globalSeo.siteName.size() <= 100
+        && data.globalSeo.defaultMetaTitle is string && data.globalSeo.defaultMetaTitle.size() <= 200
+        && data.globalSeo.defaultMetaDescription is string && data.globalSeo.defaultMetaDescription.size() <= 500
+        && data.globalSeo.defaultKeywords is string && data.globalSeo.defaultKeywords.size() <= 500
+        && data.globalSeo.defaultOgImage is string && data.globalSeo.defaultOgImage.size() <= 700000
+        && isValidBoundedList(data.socialLinks, 10)
+        && (data.socialLinks.size() == 0 || data.socialLinks[0] is map)
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminUser
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'addedByUid', 'serverCreatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'addedByUid', 'serverCreatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidOptionalString(data, 'displayName', 100)
+        && data.addedByUid is string && data.addedByUid.size() <= 128
+        && data.serverCreatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserProgress
+    function isValidUserProgress(data, userId) {
+      let allowedKeys = [
+        'userId',
+        'bookmarkedLessonIds',
+        'completedLessonIds',
+        'savedVocab',
+        'serverUpdatedAt'
+      ];
+      return data.keys().hasAll(allowedKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidId(data.userId)
+        && data.userId == userId
+        && isValidBoundedList(data.bookmarkedLessonIds, 500)
+        && (data.bookmarkedLessonIds.size() == 0 || data.bookmarkedLessonIds[0] is string)
+        && isValidBoundedList(data.completedLessonIds, 500)
+        && (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string)
+        && isValidBoundedList(data.savedVocab, 1000)
+        && (data.savedVocab.size() == 0 || data.savedVocab[0] is map)
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    // Collection: /lessons/{lessonId}
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && ((resource != null && existing().status == 'published') || isAdmin());
+      allow list: if existing().status == 'published' || isBootstrappedAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(lessonId)
+        && isValidLesson(incoming(), lessonId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(lessonId)
+        && isValidLesson(incoming(), lessonId)
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'sourceWork',
+          'sceneOrSongGroup',
+          'subSectionLabel',
+          'status',
+          'thumbnailUrl',
+          'mediaType',
+          'mediaUrl',
+          'mediaDurationSec',
+          'thaiSentence',
+          'koreanPronunciation',
+          'romanization',
+          'wordSegments',
+          'vocabList',
+          'koreanTranslation',
+          'literalTranslation',
+          'grammarNotes',
+          'dialogueLines',
+          'referenceTable',
+          'lyricStanzas',
+          'tags',
+          'updatedAt',
+          'views',
+          'bookmarksCount',
+          'isFeatured',
+          'seo',
+          'serverUpdatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(lessonId) && isAdmin();
+    }
+
+    // Collection: /settings/{settingId}
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'site';
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().serverUpdatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'site'
+        && isValidSiteSettings(incoming())
+        && isAdmin()
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName',
+          'slogan',
+          'heroTitle',
+          'heroSubtitle',
+          'heroFeaturedLabel',
+          'heroImageUrl',
+          'defaultThumbnailUrl',
+          'footerCopyright',
+          'themePreset',
+          'primaryColor',
+          'accentColor',
+          'backgroundTexture',
+          'fontStyle',
+          'thaiFontSizePx',
+          'globalSeo',
+          'socialLinks',
+          'updatedByUid',
+          'serverUpdatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        request.auth.uid == adminId || isBootstrappedAdmin()
+      );
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().addedByUid == request.auth.uid
+        && incoming().serverCreatedAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
+    }
+
+    // Collection: /userProgress/{userId}
+    match /userProgress/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming(), userId)
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bookmarkedLessonIds',
+          'completedLessonIds',
+          'savedVocab',
+          'serverUpdatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

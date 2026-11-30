@@ -68,6 +68,9 @@ export function stopAiSpeech() {
     currentAudio.currentTime = 0;
     currentAudio = null;
   }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
 }
 
 async function fetchAndCacheClip(cleanText: string, mode: TtsMode): Promise<string> {
@@ -84,6 +87,11 @@ async function fetchAndCacheClip(cleanText: string, mode: TtsMode): Promise<stri
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: cleanText, mode }),
     });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('TTS_BACKEND_UNAVAILABLE');
+    }
 
     const payload = (await res.json()) as {
       audioBase64?: string;
@@ -106,6 +114,39 @@ async function fetchAndCacheClip(cleanText: string, mode: TtsMode): Promise<stri
   return promise;
 }
 
+function playBrowserSpeechFallback(
+  cleanText: string,
+  rate: number,
+  callbacks: {
+    onEnd?: () => void;
+    onError?: (message: string) => void;
+  }
+): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'th-TH';
+    utterance.rate = rate;
+    const voices = window.speechSynthesis.getVoices();
+    const thaiVoice = voices.find((v) => v.lang.toLowerCase().startsWith('th'));
+    if (thaiVoice) {
+      utterance.voice = thaiVoice;
+    }
+    utterance.onend = () => callbacks.onEnd?.();
+    utterance.onerror = () => {
+      callbacks.onError?.('브라우저 음성 재생에 실패했습니다.');
+      callbacks.onEnd?.();
+    };
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function playAiThaiSpeech(rawText: string, options: PlayAiOptions = {}): Promise<void> {
   const { mode = 'line', rate = 1.0, onStart, onEnd, onError } = options;
   const cleanText = rawText.replace(/['"“”‘’]/g, '').trim();
@@ -115,6 +156,9 @@ export async function playAiThaiSpeech(rawText: string, options: PlayAiOptions =
   }
 
   stopAiSpeech();
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
   const myToken = latestRequestToken;
 
   try {
@@ -149,7 +193,15 @@ export async function playAiThaiSpeech(rawText: string, options: PlayAiOptions =
     if (myToken !== latestRequestToken) {
       return;
     }
-    const msg = err instanceof Error ? err.message : 'AI 음성 재생 중 오류가 발생했습니다.';
+    const rawMsg = err instanceof Error ? err.message : '';
+    if (rawMsg === 'TTS_BACKEND_UNAVAILABLE') {
+      const usedBrowser = playBrowserSpeechFallback(cleanText, rate, { onEnd, onError });
+      if (usedBrowser) return;
+      onError?.('정적 배포 환경에서는 AI 음성 서버를 사용할 수 없습니다.');
+      onEnd?.();
+      return;
+    }
+    const msg = rawMsg || 'AI 음성 재생 중 오류가 발생했습니다.';
     onError?.(msg);
     onEnd?.();
   }

@@ -1,16 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   Check,
+  CheckCircle2,
+  Cloud,
   Copy,
+  Download,
   Edit3,
   Eye,
   EyeOff,
   FileText,
   Globe,
+  HardDrive,
   Lock,
+  LogIn,
+  LogOut,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Trash2,
@@ -25,14 +33,17 @@ import {
   BackgroundTexture,
   FontStyle,
   LessonPost,
+  SiteConfig,
   ThemePresetId,
 } from '../../types';
+import { compressImageFileToDataUrl } from '../../utils/firestoreSync';
+import { getMediaBlob } from '../../utils/mediaStorage';
 import { LessonEditor } from './LessonEditor';
 
 const ADMIN_PASSCODE = '0321';
 const ADMIN_AUTH_STORAGE_KEY = 'taegugeo_admin_unlocked';
 
-type AdminTab = 'overview' | 'posts' | 'design' | 'seo';
+type AdminTab = 'overview' | 'posts' | 'design' | 'seo' | 'sync';
 
 interface AdminDashboardProps {
   onViewLesson: (slug: string) => void;
@@ -50,6 +61,19 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
     updateSiteConfig,
     resetSiteConfig,
     showToast,
+    devSyncAvailable,
+    lastSyncedAt,
+    isSyncing,
+    syncNowToProject,
+    importBackupData,
+    firebaseUser,
+    isFirebaseAdmin,
+    cloudConnected,
+    cloudLessonsCount,
+    cloudSyncing,
+    signInWithGoogle,
+    signOutGoogle,
+    uploadLocalDataToFirebase,
   } = useApp();
 
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
@@ -70,6 +94,12 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
   const [selectedSeoLessonId, setSelectedSeoLessonId] = useState<string>(
     () => lessons[0]?.id || ''
   );
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<{
+    fileName: string;
+    lessons: LessonPost[];
+    siteConfig: SiteConfig;
+  } | null>(null);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,24 +196,24 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
     addLesson(copy);
   };
 
-  const handleConfigImageUpload = (
+  const handleConfigImageUpload = async (
     field: 'heroImageUrl' | 'defaultThumbnailUrl',
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 1.5 * 1024 * 1024) {
-      showToast('이미지는 1.5MB 이하 파일만 업로드할 수 있습니다.', 'error');
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('이미지는 15MB 이하 파일만 업로드할 수 있습니다.', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateSiteConfig({ [field]: reader.result });
-        showToast('이미지가 실시간으로 반영되었습니다.');
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 1200, 0.82);
+      updateSiteConfig({ [field]: compressed });
+      showToast('이미지가 최적화되어 실시간으로 반영되었습니다.');
+    } catch {
+      showToast('이미지 처리 중 오류가 발생했습니다.', 'error');
+    }
   };
 
   const handlePresetChange = (presetId: ThemePresetId) => {
@@ -197,11 +227,117 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
     showToast(`'${preset.name}' 테마가 적용되었습니다.`);
   };
 
+  const localMediaLessons = useMemo(
+    () => lessons.filter((l) => l.mediaUrl?.startsWith('idb://')),
+    [lessons]
+  );
+
+  const handleDownloadJson = (filename: string, payload: Record<string, unknown>) => {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportFullBackup = () => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    handleDownloadJson(`taegugeo-backup-${dateStamp}.json`, {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      lessons,
+      siteConfig,
+    });
+    showToast('전체 백업 JSON 파일을 다운로드했습니다.');
+  };
+
+  const handleExportSiteDataJson = () => {
+    handleDownloadJson('site-data.json', {
+      version: 2,
+      syncedAt: new Date().toISOString(),
+      lessons,
+      siteConfig,
+    });
+    showToast('배포용 site-data.json 파일을 다운로드했습니다.');
+  };
+
+  const handleManualProjectSync = async () => {
+    const ok = await syncNowToProject();
+    if (ok) {
+      showToast('배포용 프로젝트 파일(public/site-data.json)에 저장했습니다.');
+    } else {
+      showToast('현재 환경에서는 프로젝트 파일에 직접 저장할 수 없습니다.', 'error');
+    }
+  };
+
+  const handleSelectBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '')) as {
+          lessons?: unknown;
+          siteConfig?: unknown;
+        };
+        if (
+          !parsed ||
+          !Array.isArray(parsed.lessons) ||
+          !parsed.siteConfig ||
+          typeof parsed.siteConfig !== 'object'
+        ) {
+          showToast('올바른 태국어익히기 백업 JSON 파일이 아닙니다.', 'error');
+          return;
+        }
+        setPendingBackup({
+          fileName: file.name,
+          lessons: parsed.lessons as LessonPost[],
+          siteConfig: parsed.siteConfig as SiteConfig,
+        });
+      } catch {
+        showToast('백업 파일을 읽는 중 JSON 오류가 발생했습니다.', 'error');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handleDownloadLocalVideo = async (lesson: LessonPost) => {
+    const targetUrl = lesson.mediaUrl?.startsWith('idb://') ? lesson.mediaUrl : '';
+    if (!targetUrl) return;
+    try {
+      const blob = await getMediaBlob(targetUrl);
+      if (!blob) {
+        showToast('현재 브라우저에서 해당 영상 파일을 찾을 수 없습니다.', 'error');
+        return;
+      }
+      const ext = blob.type.includes('webm') ? 'webm' : blob.type.includes('quicktime') ? 'mov' : 'mp4';
+      const safeTitle = (lesson.seo.slug || lesson.id || 'lesson-video').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeTitle}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('영상 파일을 다운로드했습니다.');
+    } catch {
+      showToast('영상 파일 다운로드에 실패했습니다.', 'error');
+    }
+  };
+
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: '대시보드 홈', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'posts', label: '게시물 작성 및 관리', icon: <FileText className="w-4 h-4" /> },
     { id: 'design', label: '디자인·콘텐츠 스튜디오', icon: <Palette className="w-4 h-4" /> },
     { id: 'seo', label: 'SEO·소셜 연동 관리', icon: <Globe className="w-4 h-4" /> },
+    { id: 'sync', label: '백업 · 배포 동기화', icon: <HardDrive className="w-4 h-4" /> },
   ];
 
   if (!isUnlocked) {
@@ -328,7 +464,7 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-[var(--border-hairline)]">
+          <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2.5">
             <button
               type="button"
               onClick={() => {
@@ -340,11 +476,103 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
               <Plus className="w-4 h-4" />
               <span>새 학습 글 쓰기</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('sync');
+                setEditingLesson(null);
+              }}
+              className="w-full p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-left hover:border-[var(--color-primary)] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
+                {isFirebaseAdmin ? (
+                  <Cloud className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                )}
+                <span>
+                  {isFirebaseAdmin
+                    ? 'Firebase 클라우드 동기화 중'
+                    : firebaseUser
+                    ? '관리자 Google 인증 필요'
+                    : '클라우드 로그인 필요'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                {isFirebaseAdmin
+                  ? '저장 즉시 Netlify 등 모든 페이지에 실시간 반영됩니다.'
+                  : '클라우드 실시간 연동을 위해 Google 로그인을 진행하세요.'}
+              </p>
+            </button>
           </div>
         </aside>
 
         {/* Main Workspace */}
-        <div className="flex-1 min-w-0 w-full">
+        <div className="flex-1 min-w-0 w-full space-y-5">
+          {/* Firebase Cloud Sync Top Bar */}
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  isFirebaseAdmin
+                    ? 'bg-[var(--bg-mint-soft)] text-[var(--color-primary)]'
+                    : 'bg-amber-500/10 text-amber-600'
+                }`}
+              >
+                <Cloud className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] truncate">
+                  {isFirebaseAdmin
+                    ? `Firebase 클라우드 실시간 동기화 연결됨 (${firebaseUser?.email})`
+                    : firebaseUser
+                    ? `로그인된 계정(${firebaseUser.email})에 관리자 권한이 없습니다`
+                    : 'Firebase 클라우드 실시간 동기화를 위해 관리자 Google 로그인이 필요합니다'}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)] truncate">
+                  {isFirebaseAdmin
+                    ? `현재 클라우드 게시물 ${cloudLessonsCount}개 · 여기서 저장하면 Netlify 페이지에도 즉시 반영됩니다.`
+                    : '로그인 전에는 현재 브라우저에만 임시 저장됩니다.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {!firebaseUser ? (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Google 관리자 로그인</span>
+                </button>
+              ) : (
+                <>
+                  {isFirebaseAdmin && (
+                    <button
+                      type="button"
+                      disabled={cloudSyncing}
+                      onClick={() => void uploadLocalDataToFirebase()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-mint-soft)] text-[var(--color-primary)] text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                      <span>{cloudSyncing ? '동기화 중...' : '클라우드 지금 동기화'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void signOutGoogle()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>로그아웃</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
@@ -1295,6 +1523,261 @@ export function AdminDashboard({ onViewLesson, onGoHome }: AdminDashboardProps) 
                     </div>
                   </div>
                 </section>
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: BACKUP & DEPLOYMENT SYNC */}
+          {activeTab === 'sync' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-[var(--text-primary)]">
+                  백업 및 배포 동기화 센터
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+                  AI Studio에서 수정한 내용을 Netlify 배포 사이트와 맞추거나 전체 데이터를 파일로 백업·복원합니다.
+                </p>
+              </div>
+
+              {/* Firebase Cloud Sync Card */}
+              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+                      {isFirebaseAdmin ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-[var(--color-primary)]" />
+                          <span>Firebase 실시간 클라우드 동기화 활성</span>
+                        </>
+                      ) : (
+                        <>
+                          <Cloud className="w-4 h-4 text-amber-500" />
+                          <span>Firebase 클라우드 연결 대기 ({cloudConnected ? '읽기 연결됨' : '연결 확인 중'})</span>
+                        </>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                      {isFirebaseAdmin
+                        ? '관리자 Google 계정으로 인증되어 있습니다. 게시물을 추가·수정·삭제하거나 디자인·SEO 설정을 바꾸면 AI Studio와 Netlify 배포 페이지에 실시간으로 동일하게 반영됩니다.'
+                        : '현재 Google 관리자 계정으로 로그인하지 않아 클라우드에 저장할 수 없습니다. 상단 [Google 관리자 로그인] 버튼을 눌러 인증하면 기존 글과 설정이 즉시 클라우드로 올라갑니다.'}
+                    </p>
+                    <p className="text-[11px] font-mono text-[var(--text-muted)] pt-0.5">
+                      클라우드 저장 게시물: {cloudLessonsCount}개
+                      {lastSyncedAt ? ` · 로컬 배포파일 동기화: ${new Date(lastSyncedAt).toLocaleString('ko-KR')}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {isFirebaseAdmin ? (
+                      <button
+                        type="button"
+                        disabled={cloudSyncing}
+                        onClick={() => void uploadLocalDataToFirebase()}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                        <span>{cloudSyncing ? '업로드 중...' : '현재 데이터 Firebase에 업로드'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void signInWithGoogle()}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Google 관리자 로그인</span>
+                      </button>
+                    )}
+
+                    {devSyncAvailable && (
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={handleManualProjectSync}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--color-primary)] disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                        <span>site-data.json 저장</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] p-4 text-xs text-[var(--text-secondary)] space-y-1.5">
+                  <p className="font-bold text-[var(--text-primary)]">
+                    Netlify 배포 사이트와 실시간 동기화 안내
+                  </p>
+                  <p>
+                    1. Firebase 설정(`firebase-applet-config.json`)이 포함된 최신 코드를 Netlify에 한 번 배포하면, 이후부터는 재배포 없이도 여기서 수정한 글과 디자인이 Netlify에 실시간으로 반영됩니다.
+                  </p>
+                  <p>
+                    2. 만약 Netlify 주소에서 직접 Google 관리자 로그인을 사용하려면, Firebase Console → Authentication → Settings → Authorized domains에 Netlify 도메인(예: `*.netlify.app`)을 추가해 주세요.
+                  </p>
+                </div>
+              </section>
+
+              {/* JSON Backup Export & Import */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      데이터 내보내기 (백업 / 배포용)
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      현재 등록된 학습 게시물 {lessons.length}개와 디자인·SEO 설정 전체를 JSON 파일로 저장합니다.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleExportFullBackup}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>전체 백업 내보내기 (.json)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportSiteDataJson}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--color-primary)] cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>site-data.json 저장</span>
+                    </button>
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      백업 파일 가져오기 (복원 / 덮어쓰기)
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      AI Studio 또는 다른 브라우저에서 내보낸 `.json` 백업 파일을 불러와 현재 사이트에 즉시 적용합니다.
+                    </p>
+                  </div>
+
+                  <input
+                    ref={backupFileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleSelectBackupFile}
+                    className="hidden"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => backupFileInputRef.current?.click()}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-dashed border-[var(--color-primary)] bg-[var(--bg-mint-soft)]/50 text-[var(--color-primary)] text-xs font-semibold hover:bg-[var(--bg-mint-soft)] cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>백업 JSON 파일 선택하여 불러오기</span>
+                  </button>
+                </section>
+              </div>
+
+              {/* Local IndexedDB Video Warning & Extractor */}
+              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      직접 업로드한 영상 파일(`idb://`) 점검
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                      컴퓨터에서 직접 업로드한 동영상(최대 300MB)은 현재 브라우저 내부 저장소(IndexedDB)에만 보관되며 JSON 백업이나 Netlify 정적 빌드에는 포함되지 않습니다. Netlify 방문자에게도 영상을 보여주려면 아래 게시물의 영상을 <strong>유튜브 링크</strong> 또는 <strong>외부 MP4 URL</strong>로 등록해 주세요.
+                    </p>
+                  </div>
+                </div>
+
+                {localMediaLessons.length === 0 ? (
+                  <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-4 py-3 text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[var(--color-primary)] shrink-0" />
+                    <span>현재 브라우저 전용 로컬 영상(`idb://`)을 사용하는 게시물이 없습니다. 모든 게시물이 외부/유튜브 링크로 호환됩니다.</span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                    {localMediaLessons.map((lesson) => (
+                      <div
+                        key={lesson.id}
+                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
+                            {lesson.title}
+                          </p>
+                          <p className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                            {lesson.mediaUrl}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadLocalVideo(lesson)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>영상 파일 받기</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('posts');
+                              setEditingLesson(lesson);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[var(--bg-mint-soft)] text-[var(--color-primary)] text-xs font-semibold cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>링크 수정</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Import Confirmation Modal */}
+              {pendingBackup && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+                >
+                  <div className="w-full max-w-md rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-6 space-y-4 shadow-xl">
+                    <h3 className="text-base font-bold text-[var(--text-primary)]">
+                      백업 데이터를 적용할까요?
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                      선택한 파일(<strong>{pendingBackup.fileName}</strong>)에는 학습 게시물{' '}
+                      <strong>{pendingBackup.lessons.length}개</strong>와 사이트 설정이 들어 있습니다.
+                      적용하면 현재 브라우저의 게시물과 디자인 설정이 백업 파일 내용으로 교체됩니다.
+                    </p>
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setPendingBackup(null)}
+                        className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold cursor-pointer"
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await importBackupData({
+                            lessons: pendingBackup.lessons,
+                            siteConfig: pendingBackup.siteConfig,
+                          });
+                          setPendingBackup(null);
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        백업 덮어쓰기 적용
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
           )}

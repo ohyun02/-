@@ -47,6 +47,7 @@ export const MediaPlayer = forwardRef<MediaPlayerHandle, MediaPlayerProps>(funct
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
+  const [mediaLookupDone, setMediaLookupDone] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<0.75 | 1 | 1.25>(1);
   const [loopVideo, setLoopVideo] = useState(false);
@@ -74,9 +75,11 @@ export const MediaPlayer = forwardRef<MediaPlayerHandle, MediaPlayerProps>(funct
 
     if (!mediaUrl) {
       setResolvedUrl('');
+      setMediaLookupDone(true);
       return;
     }
 
+    setMediaLookupDone(false);
     resolveMediaUrl(mediaUrl)
       .then(({ url, revoke }) => {
         if (cancelled) {
@@ -84,10 +87,14 @@ export const MediaPlayer = forwardRef<MediaPlayerHandle, MediaPlayerProps>(funct
           return;
         }
         setResolvedUrl(url);
+        setMediaLookupDone(true);
         revokeFn = revoke;
       })
       .catch(() => {
-        if (!cancelled) setResolvedUrl('');
+        if (!cancelled) {
+          setResolvedUrl('');
+          setMediaLookupDone(true);
+        }
       });
 
     return () => {
@@ -404,6 +411,15 @@ export const MediaPlayer = forwardRef<MediaPlayerHandle, MediaPlayerProps>(funct
               }}
               className="w-full h-full object-contain cursor-pointer"
             />
+          </div>
+        ) : isVideoFile && mediaLookupDone && mediaUrl.startsWith('idb://') ? (
+          <div className="bg-[var(--bg-surface-alt)]/50 px-5 py-8 text-center space-y-1.5">
+            <p className="text-sm font-bold text-[var(--text-primary)]">
+              이 브라우저에 업로드된 영상 파일이 없습니다
+            </p>
+            <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
+              직접 업로드한 영상은 업로드한 브라우저에만 저장되므로 Netlify 등 다른 도메인에서는 자동으로 옮겨지지 않습니다. 관리자 스튜디오에서 유튜브/외부 MP4 링크를 입력하거나 이 페이지에서 영상을 다시 업로드해 주세요.
+            </p>
           </div>
         ) : null}
 

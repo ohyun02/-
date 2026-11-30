@@ -1,0 +1,284 @@
+{
+  "entities": {
+    "Lesson": {
+      "title": "Lesson",
+      "description": "태국 드라마 대사 또는 노래 가사 기반 태국어 학습 게시물",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "게시물 고유 ID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "학습 게시물 제목",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "학습 유형",
+          "enum": ["drama", "song"]
+        },
+        "sourceWork": {
+          "type": "string",
+          "description": "드라마 제목 또는 가수명",
+          "maxLength": 200
+        },
+        "sceneOrSongGroup": {
+          "type": "string",
+          "description": "에피소드 또는 곡명",
+          "maxLength": 200
+        },
+        "subSectionLabel": {
+          "type": "string",
+          "description": "장면 구분 라벨",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "공개 상태",
+          "enum": ["published", "draft"]
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "썸네일 이미지 URL 또는 압축 JPEG Data URL",
+          "maxLength": 800000
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "미디어 유형",
+          "enum": ["tts", "audio", "video", "youtube"]
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "영상 또는 유튜브 링크",
+          "maxLength": 2000
+        },
+        "mediaDurationSec": {
+          "type": "number",
+          "description": "영상 길이(초)"
+        },
+        "thaiSentence": {
+          "type": "string",
+          "description": "미리보기용 태국어 문장",
+          "maxLength": 2000
+        },
+        "koreanPronunciation": {
+          "type": "string",
+          "description": "한국어 발음 표기",
+          "maxLength": 2000
+        },
+        "romanization": {
+          "type": "string",
+          "description": "로마자 발음 표기",
+          "maxLength": 2000
+        },
+        "wordSegments": {
+          "type": "array",
+          "description": "단어 분절 목록"
+        },
+        "vocabList": {
+          "type": "array",
+          "description": "핵심 어휘 목록"
+        },
+        "koreanTranslation": {
+          "type": "string",
+          "description": "한국어 번역",
+          "maxLength": 2000
+        },
+        "literalTranslation": {
+          "type": "string",
+          "description": "직역 설명",
+          "maxLength": 2000
+        },
+        "grammarNotes": {
+          "type": "array",
+          "description": "문법·뉘앙스 노트"
+        },
+        "dialogueLines": {
+          "type": "array",
+          "description": "드라마 대사 스크립트 목록"
+        },
+        "referenceTable": {
+          "type": "object",
+          "description": "보충 학습 참고 표"
+        },
+        "lyricStanzas": {
+          "type": "array",
+          "description": "노래 가사 알파벳 분해 목록"
+        },
+        "tags": {
+          "type": "array",
+          "description": "태그 목록 (최대 20개)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "작성 일시 ISO 문자열",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "수정 일시 ISO 문자열",
+          "maxLength": 64
+        },
+        "views": {
+          "type": "number",
+          "description": "누적 조회수"
+        },
+        "bookmarksCount": {
+          "type": "number",
+          "description": "누적 북마크 수"
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "추천 게시물 여부"
+        },
+        "seo": {
+          "type": "object",
+          "description": "SEO 메타데이터"
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "작성 관리자 UID",
+          "maxLength": 128
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "서버 생성 타임스탬프"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "서버 수정 타임스탬프"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "sourceWork",
+        "sceneOrSongGroup",
+        "status",
+        "thumbnailUrl",
+        "mediaType",
+        "mediaUrl",
+        "mediaDurationSec",
+        "thaiSentence",
+        "koreanPronunciation",
+        "romanization",
+        "wordSegments",
+        "vocabList",
+        "koreanTranslation",
+        "literalTranslation",
+        "grammarNotes",
+        "tags",
+        "createdAt",
+        "updatedAt",
+        "views",
+        "bookmarksCount",
+        "seo",
+        "authorUid",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "사이트 전역 디자인·문구·SEO 설정",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "slogan": { "type": "string", "maxLength": 300 },
+        "heroTitle": { "type": "string", "maxLength": 300 },
+        "heroSubtitle": { "type": "string", "maxLength": 1000 },
+        "heroFeaturedLabel": { "type": "string", "maxLength": 100 },
+        "heroImageUrl": { "type": "string", "maxLength": 700000 },
+        "defaultThumbnailUrl": { "type": "string", "maxLength": 700000 },
+        "footerCopyright": { "type": "string", "maxLength": 300 },
+        "themePreset": { "type": "string", "enum": ["mint-scrapbook", "cream-grid", "charcoal-night"] },
+        "primaryColor": { "type": "string", "maxLength": 32 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "backgroundTexture": { "type": "string", "enum": ["grid", "canvas", "plain"] },
+        "fontStyle": { "type": "string", "enum": ["modern", "editorial"] },
+        "thaiFontSizePx": { "type": "number" },
+        "globalSeo": { "type": "object" },
+        "socialLinks": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName",
+        "slogan",
+        "heroTitle",
+        "heroSubtitle",
+        "heroFeaturedLabel",
+        "heroImageUrl",
+        "defaultThumbnailUrl",
+        "footerCopyright",
+        "themePreset",
+        "primaryColor",
+        "accentColor",
+        "backgroundTexture",
+        "fontStyle",
+        "thaiFontSizePx",
+        "globalSeo",
+        "socialLinks",
+        "updatedByUid",
+        "serverUpdatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "관리자 권한 사용자 목록",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "addedByUid": { "type": "string", "maxLength": 128 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedByUid", "serverCreatedAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "학습자 개인 북마크, 학습 완료 및 저장 단어장",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookmarkedLessonIds": { "type": "array" },
+        "completedLessonIds": { "type": "array" },
+        "savedVocab": { "type": "array" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "bookmarkedLessonIds",
+        "completedLessonIds",
+        "savedVocab",
+        "serverUpdatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "태국어 학습 게시물 컬렉션 (공개 게시물은 누구나 읽기 가능, 관리자만 작성·수정·삭제)"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "사이트 전역 설정 문서 (settingId='site' 공개 읽기, 관리자만 수정)"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "관리자 권한 문서 목록"
+    },
+    "/userProgress/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "로그인한 학습자의 개인 북마크·단어장 저장소"
+    }
+  }
+}

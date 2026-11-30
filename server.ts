@@ -161,10 +161,69 @@ async function generateThaiSpeechAudio(
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+
+  const publicSiteDataPath = path.resolve(__dirname, 'public', 'site-data.json');
+
+  if (process.env.NODE_ENV !== 'production') {
+    app.get('/api/dev/sync-status', (_req, res) => {
+      try {
+        if (fs.existsSync(publicSiteDataPath)) {
+          const raw = fs.readFileSync(publicSiteDataPath, 'utf8');
+          const parsed = JSON.parse(raw) as { syncedAt?: string };
+          res.json({
+            available: true,
+            hasSiteData: true,
+            syncedAt: parsed.syncedAt || null,
+          });
+          return;
+        }
+      } catch {
+        // Ignore parse error on status check
+      }
+      res.json({ available: true, hasSiteData: false, syncedAt: null });
+    });
+
+    app.post('/api/dev/sync-data', express.json({ limit: '50mb' }), (req, res) => {
+      try {
+        const body = req.body as {
+          lessons?: unknown;
+          siteConfig?: unknown;
+          syncedAt?: string;
+        };
+        if (!Array.isArray(body?.lessons) || !body?.siteConfig || typeof body.siteConfig !== 'object') {
+          res.status(400).json({ error: '유효하지 않은 사이트 데이터 형식입니다.' });
+          return;
+        }
+        const syncedAt =
+          typeof body.syncedAt === 'string' && body.syncedAt
+            ? body.syncedAt
+            : new Date().toISOString();
+
+        fs.mkdirSync(path.dirname(publicSiteDataPath), { recursive: true });
+        fs.writeFileSync(
+          publicSiteDataPath,
+          JSON.stringify(
+            {
+              version: 2,
+              syncedAt,
+              lessons: body.lessons,
+              siteConfig: body.siteConfig,
+            },
+            null,
+            2
+          ),
+          'utf8'
+        );
+        res.json({ ok: true, syncedAt });
+      } catch (err) {
+        console.error('Failed to sync site-data.json:', err);
+        res.status(500).json({ error: '배포용 데이터 파일 저장에 실패했습니다.' });
+      }
+    });
+  }
 
   // AI Thai Text-to-Speech endpoint using gemini-3.8-flash-lite-tts
-  app.post('/api/tts', async (req, res) => {
+  app.post('/api/tts', express.json({ limit: '1mb' }), async (req, res) => {
     try {
       const { text, mode = 'line' } = req.body as {
         text?: string;
